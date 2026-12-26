@@ -11,7 +11,7 @@ x-hub: &hub
     REDIS_URL: redis://redis:6379
     COMPACT_HISTORY: ${COMPACT_HISTORY:-0}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-    GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     LLM_URL: ${CONTAINER_LLM_URL:-http://model:8080/v1}
     LLM_MODEL: ${LLM_MODEL:-local}
     LLM_KEY: ${LLM_KEY:-}

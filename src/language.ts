@@ -27,7 +27,7 @@ async function choose(
   const response = await fetch(
     key
       ? "https://generativelanguage.googleapis.com/v1beta/models/" +
-          (process.env.GEMINI_MODEL || "gemini-2.5-flash") +
+          (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite") +
           ":generateContent"
       : url! + "/chat/completions",
     {
@@ -94,8 +94,15 @@ export function factualLine(b: Ball) {
   return b.batter + " scores " + b.runs + (b.runs === 1 ? " run." : " runs.")
 }
 
+// The demo repeats the same players and outcomes. Reuse a verified Gemini
+// answer only when every fact sent to the commentary model is identical.
+const commentaryCache = new Map<string, string>()
 export async function comment(b: Ball) {
   const { batter: p, bowler: q, batRuns: r, wicket, extraType, extras } = b
+  const facts = { batter: p, bowler: q, batRuns: r, wicket, extraType, extras }
+  const cacheKey = JSON.stringify(facts)
+  const cached = commentaryCache.get(cacheKey)
+  if (cached) return cached
   const phrases = wicket
     ? ["Bowled!", "Wicket!", "Big breakthrough!"]
     : extraType
@@ -119,7 +126,7 @@ export async function comment(b: Ball) {
                 ]
   const pick = await choose(
     "Write a one-line cricket commentary using an opening and a finish, only from these facts.",
-    { batter: p, bowler: q, batRuns: r, wicket, extraType, extras },
+    facts,
     phrases.flatMap((a) => [
       a + " " + factualLine(b),
       a +
@@ -133,6 +140,8 @@ export async function comment(b: Ball) {
               : p + " takes " + r + " off " + q + "."),
     ]),
   )
+  if (key && pick && commentaryCache.size < 1500)
+    commentaryCache.set(cacheKey, pick)
   return pick
 }
 // Reject high-confidence attacks before paying for inference. Preserve spaces

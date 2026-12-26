@@ -1,6 +1,7 @@
 import { Pool, type PoolClient } from "pg"
 import { gzip, gunzip } from "node:zlib"
 import { promisify } from "node:util"
+import { X509Certificate } from "node:crypto"
 import {
   start,
   deliver,
@@ -16,9 +17,26 @@ import { factualLine } from "./language.js"
 const pack = promisify(gzip),
   unpack = promisify(gunzip)
 
+// A single-line hosting field can strip PEM line breaks. Restore them before
+// verifying the database certificate against the provider's CA.
+export function remoteDatabase(uri: string, certificate?: string) {
+  if (!certificate) return { connectionString: uri }
+  const body = certificate.replace(
+    /-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\\n|\s/g,
+    "",
+  )
+  const ca = new X509Certificate(Buffer.from(body, "base64")).toString()
+  const url = URL.parse(uri)
+  if (!url) throw Error("Invalid DATABASE_URL")
+  // node-postgres gives URI options precedence over an explicit SSL object.
+  for (const key of ["ssl", "sslmode", "sslrootcert", "sslkey", "sslcert"])
+    url.searchParams.delete(key)
+  return { connectionString: url.href, ssl: { ca, rejectUnauthorized: true } }
+}
+
 export const db = new Pool(
   process.env.DATABASE_URL
-    ? { connectionString: process.env.DATABASE_URL }
+    ? remoteDatabase(process.env.DATABASE_URL, process.env.DATABASE_CA)
     : {
         host: process.env.POSTGRES_HOST || "127.0.0.1",
         port: Number(process.env.POSTGRES_PORT ?? 55432),
@@ -109,6 +127,18 @@ export function view(state: Score, seq: number) {
 }
 
 export async function advance(manual = false, forced?: Outcome) {
+  // Skip the transaction and full score transfer on idle remote database ticks.
+  // The lock and second deadline check below still arbitrate competing writers.
+  if (
+    !manual &&
+    process.env.DATABASE_URL &&
+    !(
+      await db.query(
+        "SELECT 1 FROM matches WHERE id='demo' AND due<=clock_timestamp()",
+      )
+    ).rowCount
+  )
+    return null
   return atomic(async (c) => {
     const m = await current(c, true)
     if (!manual && !m.ready) return null
