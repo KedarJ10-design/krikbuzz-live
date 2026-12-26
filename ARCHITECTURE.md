@@ -25,6 +25,12 @@ A process embeds a scheduler, API, WebSocket hub and asynchronous worker. Every 
 
 The target interval is 2.4 seconds plus scheduler and database overhead. Check the largest gap rather than relying on the average. The worker runs separately from the delivery transaction. Push and commentary never delay the first broadcast.
 
+## Deployment and measurement
+
+The optional HTTPS overlay sends traffic from Caddy directly to either app instance. Both instances share PostgreSQL, push keys, the model and one Redis channel. Nginx exposes a separate loopback endpoint for local testing. The two proxies run in parallel. Each path has one trusted proxy hop.
+
+The two-process Redis test creates a private channel and a temporary database schema. A synthetic message sent only through Redis must reach both hubs. The test then observes real publications, connects 25 clients per hub and compares all 50 streams against stored deliveries. On a single machine it uses the same monotonic OS timer in the sender and receiver. Public tests use Unix milliseconds and require synchronized clocks. The local timing field is omitted from production deliveries.
+
 ## Storage and rules
 
 | Record | Identity and purpose |

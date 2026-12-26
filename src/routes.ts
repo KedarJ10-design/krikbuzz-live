@@ -270,6 +270,8 @@ export function routes(
     const { endpoint, keys, remove } = req.body ?? {}
     if (
       typeof endpoint !== "string" ||
+      endpoint.length > 2048 ||
+      /[\s#\\]/.test(endpoint) ||
       !/^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)*push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//i.test(
         endpoint,
       )
@@ -278,10 +280,21 @@ export function routes(
     if (remove)
       await db.query("DELETE FROM subscriptions WHERE endpoint=$1", [endpoint])
     else {
-      if (!keys?.auth || !keys?.p256dh) return res.sendStatus(400)
+      if (
+        typeof keys?.auth !== "string" ||
+        !/^[A-Za-z0-9_-]{22}$/.test(keys.auth) ||
+        typeof keys?.p256dh !== "string" ||
+        !/^B[A-Za-z0-9_-]{86}$/.test(keys.p256dh)
+      )
+        return res
+          .status(400)
+          .json({ error: "Invalid push subscription keys." })
       await db.query(
         "INSERT INTO subscriptions VALUES($1,$2) ON CONFLICT(endpoint) DO UPDATE SET data=excluded.data",
-        [endpoint, { endpoint, keys }],
+        [
+          endpoint,
+          { endpoint, keys: { auth: keys.auth, p256dh: keys.p256dh } },
+        ],
       )
     }
     res.sendStatus(204)

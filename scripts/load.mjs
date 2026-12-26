@@ -44,7 +44,13 @@ for (let i = 0; i < 50; i++) {
     assert.equal(b.seq, prev + 1)
     prev = b.seq
     if (from === undefined || b.seq <= from || stream.length >= count) return
-    delays.push(Date.now() - b.timestamp)
+    // Wall clocks in separate Windows processes can disagree by several ms.
+    // On one test machine, use the OS monotonic counter for sub-ms precision.
+    const elapsed =
+      process.env.TEST_LOCAL_TIMING === "1"
+        ? Number(process.hrtime.bigint() - BigInt(b.createdNs)) / 1e6
+        : Date.now() - b.timestamp
+    delays.push(elapsed)
     if (stream.length) gaps.push(b.timestamp - stream.at(-1).timestamp)
     stream.push(b)
     if (stream.length === count && !--remaining) finished()
@@ -81,6 +87,7 @@ console.log({
   balls: count,
   replay: "ordered through next live delivery",
   maxGapMs: Math.max(...gaps),
+  minMs: delays[0],
   p95Ms: delays[Math.ceil(0.95 * delays.length) - 1],
   maxMs: delays.at(-1),
 })

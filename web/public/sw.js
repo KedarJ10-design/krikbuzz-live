@@ -1,4 +1,4 @@
-const version = "krikbuzz-1"
+const version = "krikbuzz-2"
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -18,7 +18,17 @@ self.addEventListener("install", (e) =>
     })(),
   ),
 )
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()))
+self.addEventListener("activate", (e) =>
+  e.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) {
+        if (key.startsWith("krikbuzz-") && key !== version)
+          await caches.delete(key)
+      }
+      await self.clients.claim()
+    })(),
+  ),
+)
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url)
   if (
@@ -32,7 +42,12 @@ self.addEventListener("fetch", (e) => {
       const c = await caches.open(version)
       try {
         const response = await fetch(e.request)
-        if (response.ok) await c.put(e.request, response.clone())
+        if (
+          response.ok &&
+          !url.search &&
+          (url.pathname === "/" || url.pathname.startsWith("/assets/"))
+        )
+          await c.put(e.request, response.clone()).catch(() => {})
         return response
       } catch {
         return (
@@ -45,7 +60,13 @@ self.addEventListener("fetch", (e) => {
   )
 })
 self.addEventListener("push", (e) => {
-  const d = e.data.json()
+  let d
+  try {
+    d = e.data?.json()
+  } catch {
+    return
+  }
+  if (!d?.text || !Number.isSafeInteger(d.seq)) return
   e.waitUntil(
     self.registration.showNotification("Wicket! · Krikbuzz Live", {
       body: d.text,
@@ -56,5 +77,11 @@ self.addEventListener("push", (e) => {
 })
 self.addEventListener("notificationclick", (e) => {
   e.notification.close()
-  e.waitUntil(self.clients.openWindow("/"))
+  e.waitUntil(
+    (async () => {
+      const tabs = await self.clients.matchAll({ type: "window" })
+      const match = tabs.find((tab) => new URL(tab.url).pathname === "/")
+      return match ? match.focus() : self.clients.openWindow("/")
+    })(),
+  )
 })

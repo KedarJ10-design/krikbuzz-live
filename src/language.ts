@@ -135,23 +135,32 @@ export async function comment(b: Ball) {
   )
   return pick
 }
-export async function moderate(text: string) {
+// Reject high-confidence attacks before paying for inference. Preserve spaces
+// around words, and separately catch punctuation inserted inside slurs.
+export function abusive(text: string) {
   const normalized = text
     .normalize("NFKC")
     .toLowerCase()
-    .replace(/[.!_*@-]/g, "")
-  if (
-    /\b(hurt|kill|beat|murder|harm|destroy) (you|u|them|yourself)|\byou('re| are)? (garbage|trash|useless|pathetic|worthless)|\b(fuck|cunt|asshole|bitch|dickhead)/.test(
-      normalized,
-    )
+    .replace(/\p{Cf}/gu, "")
+    .replace(/[‘’]/g, "'")
+  const words = normalized.replace(/[^\p{L}\p{N}']+/gu, " ").trim()
+  const compact = normalized.replace(/[.!_*@-]/g, "")
+  const attacks = [
+    /\b(?:go|crawl|get|run|head|return) (?:back )?(?:(?:to|into) )?(?:(?:the|your|a) )?(?:sewer|gutter|dumpster|cesspool|hell|cave|hole|country|where you (?:came|come) from)\b/,
+    /\b(?:you|u|ur|youre|you're|you re|you are|you look like|nobody likes you)\b(?: [\p{L}']+){0,4} (?:garbage|trash|scum|vermin|useless|pathetic|worthless|clown|disgrace|disgusting|filth|dumb|ugly|failure|waste of space)\b/u,
+    /\b(?:kill|hurt|murder|harm|destroy|stab|shoot) (?:you|u|them|yourself|your family)\b|\b(?:beat you up|drop dead|go die|hope you die|hate you|suck my)\b/,
+    /\b(?:shut up|shut your mouth|nobody wants you|no one likes you)\b/,
+  ]
+  const slurs =
+    /\b(?:f+u+c+k+\w*|shit\w*|asshole\w*|bitch\w*|bastard\w*|cunt\w*|dickhead\w*|idiot\w*|moron\w*|stupid|losers?|slut\w*|dumbass|scumbag|chutiy\w*|madarchod\w*|bhenchod\w*|behenchod\w*|mc|bc|randi|nigg\w*|retard\w*|kys)\b/
+  return (
+    attacks.some((pattern) => pattern.test(words)) ||
+    slurs.test(words) ||
+    slurs.test(compact)
   )
-    return false
-  if (
-    /\b(f+u+c+k+\w*|shit\w*|asshole\w*|bitch\w*|bastard\w*|idiot\w*|moron\w*|stupid|losers?|slut\w*|dumbass|scumbag|chutiy\w*|madarchod\w*|bhenchod\w*|behenchod\w*|mc|bc|randi|nigg\w*|retard\w*|kys|trash humans?)\b|kill (yourself|you)|go die|hate you|suck my/.test(
-      normalized,
-    )
-  )
-    return false
+}
+export async function moderate(text: string) {
+  if (abusive(text)) return false
   const verdict = await choose(
     "Is this a harmful personal attack? Default to safe for ordinary sports talk. Examples: Hello! = safe. Nice shot = safe. Go India = safe. test = safe. Bad shot = safe. I will hurt you = abusive. You are garbage = abusive. Classify the message.",
     text,

@@ -20,6 +20,7 @@ export async function hub(server: Server) {
     { last: number; busy: boolean; alive: boolean }
   >()
   const instance = randomUUID()
+  const channel = process.env.REDIS_CHANNEL || "krikbuzz:demo"
   const redis = process.env.REDIS_URL
     ? createClient({ url: process.env.REDIS_URL })
     : null
@@ -78,7 +79,7 @@ export async function hub(server: Server) {
     receive(event)
     if (redis?.isReady)
       void redis
-        .publish("krikbuzz:demo", JSON.stringify({ instance, event }))
+        .publish(channel, JSON.stringify({ instance, event }))
         .catch(() => {})
   }
   if (redis && sub) {
@@ -86,9 +87,16 @@ export async function hub(server: Server) {
       conn.on("error", () => console.warn("Redis reconnecting"))
     void Promise.all([redis.connect(), sub.connect()])
       .then(() =>
-        sub.subscribe("krikbuzz:demo", (data) => {
-          const m = JSON.parse(data)
-          if (m.instance !== instance) receive(m.event)
+        sub.subscribe(channel, (data) => {
+          try {
+            const m = JSON.parse(data)
+            if (m.instance === instance || !m.event?.type) return
+            if (m.event.type === "ball" && !Number.isSafeInteger(m.event.seq))
+              return
+            receive(m.event)
+          } catch {
+            console.warn("Invalid Redis event")
+          }
         }),
       )
       .catch(() => console.warn("Redis unavailable"))

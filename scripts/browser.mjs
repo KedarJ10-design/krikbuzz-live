@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core"
 import { randomBytes } from "node:crypto"
+import assert from "node:assert/strict"
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || "chrome",
   headless: true,
@@ -17,7 +18,7 @@ try {
   await p.fill("[name=password]", randomBytes(20).toString("hex"))
   await button("Create account").click()
   await button("Match Test").waitFor()
-  await button("6–10").click()
+  await button("6–10").click({ timeout: 30000 })
   await button("Lock prediction").click()
   await button("Prediction locked").waitFor()
   console.log("auth + pick pass")
@@ -31,9 +32,15 @@ try {
   console.log("scorecard", await p.locator(".tables h2").allTextContents())
   await p.evaluate(() => navigator.serviceWorker.ready.then(() => true))
   await p.context().setOffline(true)
+  await p.waitForSelector(".live.muted")
+  const saved = await p.locator(".score").first().innerText()
   await p.reload()
   await p.waitForSelector(".hero")
   await p.locator(".tabs").getByText("Scorecard").click()
+  await p.locator(".tables section h2").first().waitFor()
+  assert.equal(await p.locator(".score").first().innerText(), saved)
+  await p.waitForTimeout(5500)
+  assert.equal(await p.locator(".score").first().innerText(), saved)
   console.log("offline", await p.locator(".tables h2").allTextContents())
   await p.context().setOffline(false)
   await p.waitForSelector(".live:not(.muted)")

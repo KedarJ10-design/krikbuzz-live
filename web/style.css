@@ -215,7 +215,7 @@ footer,
 }
 .live {
   gap: 7px;
-  background: #e73a52;
+  background: #c72140;
   padding: 5px 11px;
   color: white;
   text-transform: uppercase;
@@ -232,7 +232,7 @@ footer,
   background: white;
 }
 .live.muted {
-  background: #6b7083;
+  background: #565e73;
 }
 .teams {
   gap: 30px;
@@ -348,13 +348,13 @@ footer,
   color: #152f1b;
 }
 .chip.purple {
-  background: #9565ff;
-  border-color: #9565ff;
+  background: #7542d6;
+  border-color: #7542d6;
   color: white;
 }
 .chip.red {
-  background: #fc495f;
-  border-color: #fc495f;
+  background: #cb2341;
+  border-color: #cb2341;
   color: white;
 }
 .chip.gold {
@@ -531,7 +531,7 @@ footer {
   gap: 3px;
   font-size: 10px;
   margin-left: 4px;
-  color: #7953b9;
+  color: #6940a6;
   font-weight: 800;
 }
 .over {
@@ -803,8 +803,16 @@ aside {
 .recap p {
   margin-top: 6px;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 footer {
-  color: #66778d;
+  color: #52657c;
   font-size: 12px;
   padding-top: 20px;
 }

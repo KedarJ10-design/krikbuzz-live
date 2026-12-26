@@ -4,6 +4,8 @@ Follow a simulated India vs Australia T20 match, make a prediction before the ne
 
 The web app, API and WebSocket share one origin. See [architecture and data model](ARCHITECTURE.md), [deployment steps](docs/deployment.md) and [the first server lesson](docs/day-1.md).
 
+Read [how one ball reaches your phone](docs/walkthrough.md) for a beginner walkthrough of the code.
+
 ## Run from a clean checkout
 
 Use Node.js 22.17 or newer, npm and PostgreSQL. The examples below use PowerShell. On other platforms use `npm` for `npm.cmd` and `cp` for `Copy-Item`.
@@ -38,6 +40,8 @@ Open [the match](http://127.0.0.1:3000/) or [health endpoint](http://127.0.0.1:3
 
 ### Test logins
 
+Run `npm.cmd run test:login` with the app running to create and verify a fresh fan account. Open the printed `.local/fan-….txt` path for the app URL, email and password, one per line. Only you have this file. The script defaults to localhost. Set `BASE_URL` to your own HTTPS deployment to create an account there.
+
 Public viewing and asking need no account. Use **Sign in → Create account** with a fresh test address such as `fan1@example.test` and a password you choose (6–128 characters). Use the same address and password to sign back in. Every signup is a fan. No privileged password is distributed.
 
 For a local admin test, create a second fan you control, then run `node --env-file=.env dist/admin.js your-test-email` with the actual email. Only the operator should run this command. Sign back in. The server looks up roles on each request.
@@ -52,7 +56,7 @@ For a local admin test, create a second fan you control, then run `node --env-fi
 | Fan chat | Five attempts per rolling ten seconds per account. Rules plus model moderation before persistence and broadcast. Model verdicts can be wrong. |
 | AI | Local Qwen tested for constrained commentary, answers, moderation and three innings highlights. Gemini adapter included but not tested with a live key. |
 | Mobile and offline | Responsive interface, cached public scorecard, keyboard controls, install manifest and offline reload test. Voice Ask and Web Push depend on browser support and permission. Real device delivery unverified. |
-| Scaling | Two hub processes, Redis Pub/Sub and Nginx configuration supplied. See deployment notes for verification requirements. |
+| Scaling | Two local Node processes with PostgreSQL and Redis Pub/Sub. Optional HTTPS and Nginx configurations supplied. See deployment notes for host checks. |
 
 ## HTTP and WebSocket contract
 
@@ -80,9 +84,14 @@ For protected requests send `Authorization: Bearer <token>`. JSON request keys a
 - `npm.cmd test` runs the fast scoring, guardrail and health tests.
 - `npm.cmd run test:contract` uses built files and creates then drops a random test schema in the configured database. Use a development database with schema creation rights. With AI enabled it also exercises real moderation and commentary.
 - `npm.cmd run test:browser` requires a running local app and Chrome. It creates a disposable fan and submits a real pick on the local demo. Tests include offline reload, reconnect and viewport widths from 320 to 1440 pixels.
+- `npm.cmd run test:accessibility` runs axe in Chrome on desktop and mobile layouts, tests keyboard focus and simulates microphone and notification permissions. Still test real devices and a screen reader.
+- `npm.cmd run test:redis` starts two temporary app processes with a separate schema and Redis channel. Set `TEST_REDIS_URL` to a development Redis URL. It checks a Redis-only message on both servers, counts ball publications and runs the load test. Inference is disabled for these temporary servers.
+- `npm.cmd run test:deployment` checks one origin in `BASE_URL` or localhost. It exercises health, the app shell, live and recorded balls, fresh commentary, the leaderboard and supported and unsupported questions.
 - `npm.cmd run test:load` requires a running app. By default it checks 50 sockets over 60 new balls, compares ordered streams to HTTP history, then replays through a new live delivery. Set `BASE_URL` to a test origin or two comma-separated origins for split traffic. Synchronize clocks before remote measurements.
 
 One local run on 26 December 2026 recorded 3,000 receipts, 9 ms p95, 41 ms maximum and a maximum delivery gap of 2,513 ms. The clock starts at delivery creation and stops at WebSocket receipt. These are development measurements. No public deployment or public latency result is claimed.
+
+The separate two-server Redis run on 26 December delivered all 60 balls to all 50 clients in order. The 3,000 receipts took at most 9.66 ms each, with a 6.03 ms p95 and a maximum ball gap of 2,508 ms. Reconnect replay continued into the next live delivery. The test used a shared machine timer and disabled model work on the two test servers. A separate PostgreSQL and Qwen contract test checked commentary on every delivery of a short innings and three distinct highlights.
 
 ## AI usage log
 
@@ -90,6 +99,7 @@ One local run on 26 December 2026 recorded 3,000 receipts, 9 ms p95, 41 ms maxim
 | --- | --- | --- |
 | 21 Dec 2026 | OpenAI Codex | Planning, lesson materials, initial server, database configuration, health test and setup. |
 | 26 Dec 2026 | OpenAI Codex | Generated and revised the match engine, API, UI, WebSocket flow, AI integration, deployment configuration, documentation and tests. Ran local tests and reviewed screenshots. |
+| 26 Dec 2026 | OpenAI Codex | Improved abuse checks, accessibility and offline behavior. Added test logins, simulated browser permission tests, two-server checks and HTTPS deployment instructions. |
 | 26 Dec 2026 | Qwen2.5 via llama.cpp | Runtime commentary, structured moderation, fact-constrained answers and highlight ordering. Normal chat initially triggered false positives. The prompt was revised and samples retested. |
 
 Do not commit `.env`, model files, local database files, test credentials or live tokens.

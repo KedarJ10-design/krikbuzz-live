@@ -184,6 +184,10 @@ export function deliver(
       runRate: s.runRate,
     },
     timestamp: Date.now(),
+    // Only the same-host Redis test can compare monotonic clocks across processes.
+    ...(process.env.TEST_LOCAL_TIMING === "1"
+      ? { createdNs: process.hrtime.bigint().toString() }
+      : {}),
     outcome: wicket ? "W" : wide ? "Wd" : noBall ? "Nb" : String(runs),
   }
   return { state: s, ball }

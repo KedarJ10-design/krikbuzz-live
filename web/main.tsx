@@ -321,6 +321,7 @@ function Card({ d }: { d: Snapshot }) {
   const m = d.match
   return (
     <div className="tables">
+      <h2 className="sr-only">Scorecard and innings highlights</h2>
       {d.summaries.map((s) => (
         <div className="recap" key={s.game + "-" + s.innings}>
           <h3>
@@ -634,7 +635,13 @@ function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    ref.current?.showModal()
+    const opener = document.activeElement
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => {
+      dialog?.close()
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
@@ -757,15 +764,27 @@ function Ask({ close, d }: { close: () => void; d: Snapshot }) {
     [],
   )
   function speak() {
-    if (listening) return voice.current?.stop()
-    const r = (voice.current = new Recognition())
-    r.lang = "en-IN"
-    r.onresult = (e: any) => setQ(e.results[0][0].transcript)
-    r.onerror = () =>
-      setResult("Couldn’t hear that. Type your question instead.")
-    r.onend = () => setListening(false)
-    r.start()
-    setListening(true)
+    try {
+      if (listening) return voice.current?.stop()
+      const r = (voice.current = new Recognition())
+      r.lang = "en-IN"
+      r.onresult = (e: any) => setQ(e.results[0][0].transcript.slice(0, 250))
+      r.onerror = (e: { error: string }) => {
+        setListening(false)
+        setResult(
+          e.error === "not-allowed"
+            ? "Microphone access blocked. Type your question instead."
+            : "Couldn’t hear that. Type your question instead.",
+        )
+      }
+      r.onend = () => setListening(false)
+      setResult("")
+      setListening(true)
+      r.start()
+    } catch {
+      setListening(false)
+      setResult("Microphone unavailable. Type your question instead.")
+    }
   }
   async function ask(text: string) {
     if (!text.trim() || pending) return
@@ -814,6 +833,7 @@ function Ask({ close, d }: { close: () => void; d: Snapshot }) {
           <button
             type="button"
             className="mic"
+            disabled={pending}
             aria-label={listening ? "Stop microphone" : "Use microphone"}
             aria-pressed={listening}
             onClick={speak}
@@ -826,6 +846,9 @@ function Ask({ close, d }: { close: () => void; d: Snapshot }) {
         </button>
       </form>
       <div aria-live="polite">
+        {listening && (
+          <span className="sr-only">Listening for your question</span>
+        )}
         {(result || pending) && (
           <div className="answer">
             <Sparkles size={18} />
@@ -839,17 +862,41 @@ function Ask({ close, d }: { close: () => void; d: Snapshot }) {
 function Alerts({ d, close }: { d: Snapshot; close: () => void }) {
   const [message, setMessage] = useState("")
   const [enabled, setEnabled] = useState(false)
+  const [busy, setBusy] = useState(true)
   const supported =
     "serviceWorker" in navigator &&
     "PushManager" in window &&
     "Notification" in window
   useEffect(() => {
-    if (supported)
-      navigator.serviceWorker.ready
-        .then((r) => r.pushManager.getSubscription())
-        .then((s) => setEnabled(!!s))
+    if (!supported) return
+    let active = true
+    const timer = window.setTimeout(() => {
+      if (active)
+        setMessage(
+          "Alerts are taking longer than usual. Reload the page and try again.",
+        )
+    }, 8000)
+    navigator.serviceWorker.ready
+      .then((r) => r.pushManager.getSubscription())
+      .then((s) => {
+        if (active) {
+          setMessage("")
+          setEnabled(!!s)
+          setBusy(false)
+        }
+      })
+      .catch(() => {
+        if (active) setMessage("Unable to check alerts. Reload to try again.")
+      })
+      .finally(() => clearTimeout(timer))
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
   }, [])
   async function toggle() {
+    if (busy) return
+    setBusy(true)
     try {
       if (!enabled && (await Notification.requestPermission()) !== "granted")
         return setMessage(
@@ -883,6 +930,8 @@ function Alerts({ d, close }: { d: Snapshot; close: () => void }) {
       setMessage(
         "Couldn’t change notifications on this device. Please try again.",
       )
+    } finally {
+      setBusy(false)
     }
   }
   return (
@@ -893,7 +942,7 @@ function Alerts({ d, close }: { d: Snapshot; close: () => void }) {
           : "Push alerts need a supported browser on HTTPS or localhost."}
       </p>
       {supported && (
-        <button className="primary" onClick={toggle}>
+        <button className="primary" disabled={busy} onClick={toggle}>
           <BellRing size={18} />
           {enabled ? "Turn off alerts" : "Enable wicket alerts"}
         </button>
@@ -979,8 +1028,9 @@ function App() {
         </nav>
       </header>
       <main className="wrap">
+        <h1 className="sr-only">Krikbuzz Live · India vs Australia</h1>
         {!d ? (
-          <section className="panel loading">
+          <section className="panel loading" role="status">
             <Radio /> {live.error || "Joining the live match…"}
             {live.error && (
               <button className="switch" onClick={live.reload}>

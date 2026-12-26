@@ -4,6 +4,7 @@ import { createServer } from "node:http"
 import { once } from "node:events"
 import { strict as assert } from "node:assert"
 import { WebSocket } from "ws"
+import { generateVAPIDKeys } from "web-push"
 import { setTimeout as delay } from "node:timers/promises"
 
 const schema = "contract_" + randomBytes(10).toString("hex")
@@ -43,7 +44,7 @@ try {
       },
       body: body ? JSON.stringify(body) : undefined,
     })
-    const json = await r.json()
+    const json = r.status === 204 ? {} : await r.json()
     assert.equal(
       r.status,
       status,
@@ -56,6 +57,32 @@ try {
   await call("/matches/unknown/balls", undefined, 404)
   await call(path + "/balls?since=-1", undefined, 400)
   await call(path + "/simulate", {}, 401)
+  const endpoint = "https://fcm.googleapis.com/fake-test-endpoint"
+  const keys = {
+    auth: randomBytes(16).toString("base64url"),
+    p256dh: generateVAPIDKeys().publicKey,
+  }
+  await call(
+    path + "/push",
+    { endpoint: "https://example.test/push", keys },
+    400,
+  )
+  await call(
+    path + "/push",
+    { endpoint, keys: { auth: "bad", p256dh: "bad" } },
+    400,
+  )
+  await call(path + "/push", { endpoint, keys }, 204)
+  await call(path + "/push", { endpoint, keys }, 204)
+  assert.equal(
+    (await db.query("SELECT endpoint FROM subscriptions")).rowCount,
+    1,
+  )
+  await call(path + "/push", { endpoint, remove: true }, 204)
+  assert.equal(
+    (await db.query("SELECT endpoint FROM subscriptions")).rowCount,
+    0,
+  )
   const user = {
     name: "Smoke Test",
     email: "fan@example.test",
@@ -88,6 +115,12 @@ try {
     .token
   await call(path + "/predictions", pick, 409)
   await call(path + "/predictions", { ...pick, over: 2, bucket: "6-10" })
+  await call(
+    path + "/chat",
+    { text: "Go back to the sewer you came from" },
+    422,
+  )
+  assert.equal((await call(path + "/snapshot")).messages.length, 0)
   token = auth.token
   for (const n of [4, 0, 1, "wicket", 2, 3]) await advance(true, n)
   const rows = (await call(path + "/balls?since=3")).balls
@@ -135,10 +168,22 @@ try {
     await delay(250)
     assert.equal(events.filter((e) => e.type === "chat").length, 4)
     assert.equal((await call(path + "/snapshot")).messages.length, 4)
+    for (let i = 0; i < 11 && !(await current()).state.ended; i++)
+      await advance(true, "wicket")
+    const end = await current()
+    assert.equal(end.state.wickets, 10)
     await db.query("UPDATE matches SET due='infinity'")
     worker = jobs(live.publish)
-    for (let i = 0; i < 60 && !(await history(8))[0].ai; i++) await delay(250)
-    assert.ok((await history(8))[0].ai)
+    for (let i = 0; i < 120; i++) {
+      if ((await history(0)).every((b) => b.ai)) break
+      await delay(250)
+    }
+    assert.ok((await history(0)).every((b) => b.ai && b.commentary))
+    const { summaries } = await call(path + "/snapshot")
+    assert.equal(summaries.length, 1)
+    assert.equal(new Set(summaries[0].lines).size, 3)
+    assert.ok(summaries[0].lines.includes(end.state.result))
+    assert.ok(events.some((e) => e.type === "summary" && e.lines.length === 3))
   }
   ws.close()
   console.log(

@@ -2,6 +2,49 @@
 
 No public service has been provisioned. A public repository URL serves source code. The match needs a separate running HTTP server, WebSocket upgrades, persistent PostgreSQL and an AI provider.
 
+## Recommended setup for this demo
+
+Use one always-on Linux server, a domain you control and the included Docker Compose files. This runs PostgreSQL, Redis, two copies of the app and a local AI model together. Caddy accepts public HTTPS and WebSocket connections and forwards them directly to the two app containers. The separate Nginx port remains available on loopback for diagnostics. The server is a single point of failure.
+
+1. Choose a host that will stay running through **31 January 2027**. As a starting estimate for local inference, allow 4 CPU cores, 8 GB RAM and 30 GB of persistent free disk. Check actual CPU use, disk growth, traffic costs and available memory during testing. Point a domain or subdomain at the server. Allow inbound TCP 80 and 443 and restrict administrator access. Keep database, model and Redis ports private.
+2. On the Linux server install Git, Docker Engine with Compose, and Node.js 22.17 or newer. In a fresh directory run these commands once.
+
+```sh
+git clone https://github.com/KedarJ10-design/krikbuzz-live.git
+cd krikbuzz-live
+umask 077
+cp .env.example .env
+node -e "const fs=require('node:fs'),file='.env'; fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace(/^POSTGRES_PASSWORD=$/m,'POSTGRES_PASSWORD='+require('node:crypto').randomBytes(32).toString('hex')))"
+nano .env
+```
+
+3. Set `PUBLIC_DOMAIN` to your actual hostname without a scheme or slash. Set `VAPID_SUBJECT` to `mailto:` followed by a real contact email. Leave the Gemini and other model credentials blank for this option. Save the file privately. Keep the same database password on future restarts.
+4. Download the verified model, validate the configuration and launch the services. Run commands from this project directory. The shell function below is local to that terminal. Define it again after reconnecting.
+
+```sh
+node scripts/model.mjs
+match_compose() {
+  docker compose -p krikbuzz-live -f compose.yaml -f compose.live.yaml -f compose.https.yaml --profile local-ai "$@"
+}
+match_compose config --quiet
+match_compose up -d --build
+match_compose ps
+match_compose logs --tail 40 https hub1 hub2 model
+```
+
+5. Once DNS, TLS and model startup are ready, run the following from **your own computer** in the project directory. Replace the example address. The first check uses no saved login, follows three deliveries over a WebSocket, compares them with HTTP history and checks fresh AI commentary and Ask. The load test takes about 2½ minutes. Run both again after any deployment changes.
+
+```powershell
+$env:BASE_URL = "https://your-real-hostname.example"
+npm.cmd run test:deployment
+npm.cmd run test:load
+Remove-Item Env:BASE_URL
+```
+
+6. Follow the manual checks below. Test again with the development computer switched off, from a phone using mobile data. Only submit the working HTTPS address. If a check fails, inspect the container logs, DNS, firewall, AI endpoint and storage before submitting.
+
+For updates, use `git pull --ff-only` and `match_compose up -d --build`. Back up the named PostgreSQL volume with regular database dumps stored privately off the server. Test restoring a dump into a separate database. Monitor disk space with `df -h`, service health with `match_compose ps` and model backlog with `test:deployment`. Preserve the data volumes. Running Compose with `down -v` deletes them.
+
 ## One always-on container
 
 1. Attach a dedicated persistent PostgreSQL database. Use an operator-supplied connection string with the database provider’s TLS settings. Keep it out of Git.
@@ -28,7 +71,7 @@ docker compose -p krikbuzz-live -f compose.yaml -f compose.live.yaml up -d --bui
 
 Open http://127.0.0.1:8080/ on the host. For public access, terminate HTTPS on a reverse proxy and forward upgrades to that loopback port. Keep PostgreSQL, Redis and the model private. The two instances must share the same database and Redis service. If using a remote OpenAI-compatible AI endpoint with this overlay, set `CONTAINER_LLM_URL` including its /v1 prefix. Configure any required token as `LLM_KEY`.
 
-The compose configuration was checked using `docker compose -f compose.yaml -f compose.live.yaml --profile local-ai config --quiet`. Docker Desktop was unavailable for running these containers on the original Windows machine. Verify the image build, Redis traffic, failover and model on the actual host.
+Compose configuration checks passed with and without the local model, including the optional HTTPS overlay. Docker Desktop was unavailable for running the containers on the original Windows machine. Verify the image build, certificate, Redis traffic, failover and model on the actual host.
 
 ## Check the exact deployed link
 

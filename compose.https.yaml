@@ -1,0 +1,18 @@
+# Optional public HTTPS entry point for a server with a domain.
+services:
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [hub1, hub2]
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN to your hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls-data:/data
+      - tls-config:/config
+volumes:
+  tls-data:
+  tls-config:
