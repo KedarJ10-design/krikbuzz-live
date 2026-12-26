@@ -7,23 +7,46 @@
     "node": ">=22.17.0"
   },
   "scripts": {
+    "test:contract": "node --env-file-if-exists=.env scripts/contract.mjs",
+    "test:load": "node scripts/load.mjs",
+    "test:browser": "node scripts/browser.mjs",
+    "format": "prettier --no-semi --write src test scripts web/*.ts web/*.tsx web/*.css web/public/sw.js",
     "db:docker:start": "docker compose -p krikbuzz-live up -d --wait db",
     "db:docker:stop": "docker compose -p krikbuzz-live stop db",
     "db:check": "node --env-file=.env --import tsx src/check-db.ts",
     "dev": "node --env-file-if-exists=.env --watch --import tsx src/server.ts",
-    "build": "tsc",
+    "build": "tsc && tsc -p web && vite build web",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.0",
+    "@node-rs/argon2": "^2.2.2",
     "express": "^5.3.0",
-    "pg": "^8.23.1"
+    "express-rate-limit": "^8.7.6",
+    "flag-icons": "^7.10.0",
+    "helmet": "^9.0.0",
+    "lucide-react": "^1.96.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "redis": "^6.4.0",
+    "web-push": "^4.0.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
+    "@types/ws": "^8.18.2",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
-    "typescript": "5.9"
+    "typescript": "5.9",
+    "vite": "^7.3.8"
   }
 }

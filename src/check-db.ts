@@ -6,7 +6,7 @@ const database = new Client({
   user: process.env.POSTGRES_USER,
   password: process.env.POSTGRES_PASSWORD,
   database: process.env.POSTGRES_DB,
-  connectionTimeoutMillis: 5000
+  connectionTimeoutMillis: 5000,
 })
 
 try {
@@ -14,7 +14,9 @@ try {
   const result = await database.query("SELECT current_database() AS name")
   console.log("Connected to PostgreSQL database:", result.rows[0].name)
 } catch {
-  console.error("Check .env and follow the database startup steps in README.md.")
+  console.error(
+    "Check .env and follow the database startup steps in README.md.",
+  )
   process.exitCode = 1
 } finally {
   await database.end()

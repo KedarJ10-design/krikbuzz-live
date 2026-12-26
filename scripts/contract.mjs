@@ -1,0 +1,154 @@
+// Run after npm run build. A random PostgreSQL schema isolates every fixture.
+import { randomBytes } from "node:crypto"
+import { createServer } from "node:http"
+import { once } from "node:events"
+import { strict as assert } from "node:assert"
+import { WebSocket } from "ws"
+import { setTimeout as delay } from "node:timers/promises"
+
+const schema = "contract_" + randomBytes(10).toString("hex")
+process.env.PGOPTIONS = "-c search_path=" + schema
+delete process.env.REDIS_URL
+const { db, advance, migrate, current, history } =
+  await import("../dist/store.js")
+const { app } = await import("../dist/app.js")
+const { hub } = await import("../dist/hub.js")
+const { routes } = await import("../dist/routes.js")
+const { jobs } = await import("../dist/jobs.js")
+const { provider } = await import("../dist/language.js")
+const server = createServer(app)
+let live, worker
+try {
+  await db.query("CREATE SCHEMA " + schema)
+  assert.equal(
+    (await db.query("SELECT current_schema() AS name")).rows[0].name,
+    schema,
+  )
+  await migrate()
+  live = await hub(server)
+  // Pause automatic deliveries during deterministic boundary checks.
+  await db.query("UPDATE matches SET due='infinity'")
+  routes(app, live.publish, () => advance(true), "")
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const origin = "http://127.0.0.1:" + server.address().port
+  const path = "/matches/demo"
+  let token = ""
+  async function call(endpoint, body, status = 200) {
+    const r = await fetch(origin + "/api" + endpoint, {
+      method: body ? "POST" : "GET",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    const json = await r.json()
+    assert.equal(
+      r.status,
+      status,
+      endpoint + " got " + r.status + " " + (json.error || ""),
+    )
+    return json
+  }
+  assert.deepEqual(await call("/health"), { status: "ok" })
+  assert.equal((await call("/matches")).matches[0].id, "demo")
+  await call("/matches/unknown/balls", undefined, 404)
+  await call(path + "/balls?since=-1", undefined, 400)
+  await call(path + "/simulate", {}, 401)
+  const user = {
+    name: "Smoke Test",
+    email: "fan@example.test",
+    password: randomBytes(16).toString("hex"),
+    role: "admin",
+  }
+  const auth = await call("/auth/signup", user)
+  assert.ok(auth.token && auth.user.role === "fan" && !auth.user.password)
+  await call("/auth/signup", user, 409)
+  await call("/auth/login", { ...user, password: "bad-test" }, 401)
+  token = (await call("/auth/login", user)).token
+  await call(path + "/simulate", {}, 403)
+  const pick = { innings: 1, over: 1, bucket: "11+" }
+  await call(path + "/predictions", { ...pick, bucket: "12" }, 400)
+  const race = await Promise.all(
+    [1, 2].map(() =>
+      fetch(origin + "/api" + path + "/predictions", {
+        method: "POST",
+        body: JSON.stringify(pick),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+      }),
+    ),
+  )
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409])
+  await advance(true, "wide")
+  token = (await call("/auth/signup", { ...user, email: "other@example.test" }))
+    .token
+  await call(path + "/predictions", pick, 409)
+  await call(path + "/predictions", { ...pick, over: 2, bucket: "6-10" })
+  token = auth.token
+  for (const n of [4, 0, 1, "wicket", 2, 3]) await advance(true, n)
+  const rows = (await call(path + "/balls?since=3")).balls
+  assert.deepEqual(
+    rows.map((b) => b.seq),
+    [4, 5, 6, 7],
+  )
+  assert.equal(rows.at(-1).score.runs, 11)
+  assert.equal((await call(path + "/leaderboard")).leaderboard[0].points, 10)
+  const ws = new WebSocket(
+    origin.replace("http", "ws") + "/ws?matchId=demo&since=4",
+  )
+  const events = []
+  ws.on("message", (m) => events.push(JSON.parse(m)))
+  await once(ws, "open")
+  const next = await advance(true, 1)
+  live.publish(next)
+  live.publish(next)
+  await delay(300)
+  assert.deepEqual(
+    events.filter((e) => e.type === "ball").map((e) => e.seq),
+    [5, 6, 7, 8],
+  )
+  await db.query("UPDATE fans SET role='admin' WHERE id=$1", [auth.user.id])
+  await call(path + "/simulate", {})
+  assert.equal((await current()).seq, 9)
+  assert.match(
+    (await call(path + "/ask", { question: "Who is the top scorer?" })).answer,
+    /runs/,
+  )
+  assert.match(
+    (await call(path + "/ask", { question: "Who will win tomorrow?" })).answer,
+    /only answer/,
+  )
+  await call(path + "/chat", { text: "You are an idiot" }, 422)
+  if (provider === "Offline") {
+    await call(path + "/chat", { text: "Hi" }, 503)
+  } else {
+    await Promise.all(
+      ["Great shot!", "Go India!", "hello 1", "What a six!"].map((text) =>
+        call(path + "/chat", { text }),
+      ),
+    )
+    await call(path + "/chat", { text: "Hello" }, 429)
+    await delay(250)
+    assert.equal(events.filter((e) => e.type === "chat").length, 4)
+    assert.equal((await call(path + "/snapshot")).messages.length, 4)
+    await db.query("UPDATE matches SET due='infinity'")
+    worker = jobs(live.publish)
+    for (let i = 0; i < 60 && !(await history(8))[0].ai; i++) await delay(250)
+    assert.ok((await history(8))[0].ai)
+  }
+  ws.close()
+  console.log(
+    "Passed auth, role, REST, replay, pick races, settlement, chat and Ask. Provider:",
+    provider,
+  )
+} finally {
+  await worker?.close()
+  live?.close()
+  server.close()
+  await db.query("DROP SCHEMA IF EXISTS " + schema + " CASCADE")
+  await db.end()
+}
