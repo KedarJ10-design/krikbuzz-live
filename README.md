@@ -31,6 +31,8 @@ llama-server -m .local/qwen.gguf --host 127.0.0.1 --port 18765 --threads 5 -c 40
 
 Without a reachable provider the simulator keeps running. Factual delivery descriptions and supported statistical answers still work. AI commentary and summaries wait for retry. Chat requires moderation and returns 503 if moderation cannot run.
 
+For a small database set `COMPACT_HISTORY=1`. Once a game finishes and all AI work for it is saved, the app packs its complete delivery history into a verified gzip archive inside PostgreSQL. HTTP and WebSocket replay read both forms. Pending AI work, users, picks, chat and summaries still use normal storage. Monitor actual database usage and provider limits.
+
 ```powershell
 npm.cmd run build
 npm.cmd start
@@ -100,6 +102,7 @@ The separate two-server Redis run on 26 December delivered all 60 balls to all 5
 | 21 Dec 2026 | OpenAI Codex | Planning, lesson materials, initial server, database configuration, health test and setup. |
 | 26 Dec 2026 | OpenAI Codex | Generated and revised the match engine, API, UI, WebSocket flow, AI integration, deployment configuration, documentation and tests. Ran local tests and reviewed screenshots. |
 | 26 Dec 2026 | OpenAI Codex | Improved abuse checks, accessibility and offline behavior. Added test logins, simulated browser permission tests, two-server checks and HTTPS deployment instructions. |
+| 27 Dec 2026 | OpenAI Codex | Checked free hosting limits, added optional compressed game history, reduced startup memory for single-server deployments and tested replay across storage formats. |
 | 26 Dec 2026 | Qwen2.5 via llama.cpp | Runtime commentary, structured moderation, fact-constrained answers and highlight ordering. Normal chat initially triggered false positives. The prompt was revised and samples retested. |
 
 Do not commit `.env`, model files, local database files, test credentials or live tokens.

@@ -1,6 +1,5 @@
 import { WebSocketServer, WebSocket } from "ws"
 import type { Server } from "node:http"
-import { createClient } from "redis"
 import { randomUUID } from "node:crypto"
 import { current, history } from "./store.js"
 import type { Event } from "./language.js"
@@ -22,7 +21,7 @@ export async function hub(server: Server) {
   const instance = randomUUID()
   const channel = process.env.REDIS_CHANNEL || "krikbuzz:demo"
   const redis = process.env.REDIS_URL
-    ? createClient({ url: process.env.REDIS_URL })
+    ? (await import("redis")).createClient({ url: process.env.REDIS_URL })
     : null
   const sub = redis?.duplicate()
   let latest = (await current()).seq,

@@ -1,4 +1,6 @@
 import { Pool, type PoolClient } from "pg"
+import { gzip, gunzip } from "node:zlib"
+import { promisify } from "node:util"
 import {
   start,
   deliver,
@@ -10,6 +12,9 @@ import {
   type Ball,
 } from "./cricket.js"
 import { factualLine } from "./language.js"
+
+const pack = promisify(gzip),
+  unpack = promisify(gunzip)
 
 export const db = new Pool(
   process.env.DATABASE_URL
@@ -51,6 +56,9 @@ export async function migrate() {
         PRIMARY KEY(match_id,seq));
       CREATE INDEX IF NOT EXISTS game_balls ON balls(match_id, game, innings, seq);
       CREATE INDEX IF NOT EXISTS pending_lines ON balls(retry_at) WHERE commentary IS NULL;
+      CREATE TABLE IF NOT EXISTS ball_archives (
+        game integer PRIMARY KEY, first_seq integer NOT NULL,
+        last_seq integer UNIQUE NOT NULL, body bytea NOT NULL);
       CREATE TABLE IF NOT EXISTS fans (
         id serial PRIMARY KEY, name text NOT NULL, email text UNIQUE NOT NULL, password text NOT NULL,
         role text NOT NULL DEFAULT 'fan' CHECK (role IN ('fan','admin')));
@@ -139,16 +147,74 @@ export async function advance(manual = false, forced?: Outcome) {
   })
 }
 
+// Only archive a finished, fully annotated game after the next game has begun.
+// Readers see either the original rows or the verified archive in one SQL snapshot.
+export async function archiveFinished() {
+  return atomic(async (c) => {
+    const lock = await c.query("SELECT pg_try_advisory_xact_lock(743287) AS ok")
+    if (!lock.rows[0].ok) return false
+    const candidate = await c.query(`
+      SELECT game FROM balls WHERE match_id='demo'
+        AND game < (SELECT (state->>'game')::int FROM matches WHERE id='demo')
+        AND NOT EXISTS (SELECT 1 FROM highlights h WHERE h.game=balls.game AND h.lines IS NULL)
+      GROUP BY game HAVING bool_and(commentary IS NOT NULL)
+      ORDER BY game LIMIT 1`)
+    if (!candidate.rowCount) return false
+    const game = candidate.rows[0].game
+    const { rows } = await c.query(
+      "SELECT seq,payload,commentary FROM balls WHERE match_id='demo' AND game=$1 ORDER BY seq FOR UPDATE",
+      [game],
+    )
+    const first = rows[0].seq,
+      last = rows.at(-1).seq
+    if (
+      rows.length !== last - first + 1 ||
+      rows.some((r) => !r.commentary || r.payload.seq !== r.seq)
+    )
+      throw Error("Incomplete game")
+    const original = Buffer.from(JSON.stringify(rows))
+    const body = await pack(original)
+    if (!(await unpack(body)).equals(original))
+      throw Error("Archive verification failed")
+    await c.query(
+      "INSERT INTO ball_archives(game,first_seq,last_seq,body) VALUES($1,$2,$3,$4)",
+      [game, first, last, body],
+    )
+    const removed = await c.query(
+      "DELETE FROM balls WHERE match_id='demo' AND game=$1",
+      [game],
+    )
+    if (removed.rowCount !== rows.length) throw Error("Archive count mismatch")
+    return true
+  })
+}
+
 export async function history(
   since: number,
   until = 2147483647,
   limit = 2147483647,
 ) {
   const result = await db.query(
-    "SELECT payload,commentary FROM balls WHERE match_id='demo' AND seq>$1 AND seq<=$2 ORDER BY seq LIMIT $3",
-    [since, until, limit],
+    `(SELECT last_seq AS seq,NULL AS payload,NULL AS commentary,body
+      FROM ball_archives WHERE last_seq>$1 AND first_seq<=$2 ORDER BY last_seq LIMIT $3)
+    UNION ALL
+    (SELECT seq,payload,commentary,NULL AS body FROM balls WHERE match_id='demo' AND seq>$1 AND seq<=$2 ORDER BY seq LIMIT $3)
+    ORDER BY seq LIMIT $3`,
+    // Sequence numbers are contiguous. Avoid reading extra compressed games
+    // that cannot contribute to the current page.
+    [since, Math.min(until, since + limit), limit],
   )
-  return result.rows.map(({ payload: b, commentary }) => ({
+  const records = []
+  for (const row of result.rows) {
+    if (!row.body) records.push(row)
+    else {
+      const archived = JSON.parse((await unpack(row.body)).toString())
+      for (const entry of archived)
+        if (entry.seq > since && entry.seq <= until) records.push(entry)
+    }
+    if (records.length >= limit) break
+  }
+  return records.slice(0, limit).map(({ payload: b, commentary }) => ({
     ...b,
     commentary: commentary || factualLine(b),
     ai: !!commentary,

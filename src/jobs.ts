@@ -1,5 +1,5 @@
 import * as push from "web-push"
-import { db, board, advance } from "./store.js"
+import { db, board, advance, archiveFinished } from "./store.js"
 import {
   comment,
   summary,
@@ -126,12 +126,29 @@ export function jobs(publish: (event: Event) => void) {
     100,
   )
   const work = setInterval(worker, 350)
+  let archiving = false
+  const archive =
+    process.env.COMPACT_HISTORY === "1"
+      ? setInterval(async () => {
+          if (archiving) return
+          archiving = true
+          try {
+            await archiveFinished()
+          } catch {
+            console.warn("History compression postponed")
+          } finally {
+            archiving = false
+          }
+        }, 60000)
+      : undefined
   return {
     simulate: () => tick(true),
     async close() {
       clearInterval(timer)
       clearInterval(work)
-      while (working || ticking) await new Promise((r) => setTimeout(r, 25))
+      clearInterval(archive)
+      while (working || ticking || archiving)
+        await new Promise((r) => setTimeout(r, 25))
     },
   }
 }

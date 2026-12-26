@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises"
 const schema = "contract_" + randomBytes(10).toString("hex")
 process.env.PGOPTIONS = "-c search_path=" + schema
 delete process.env.REDIS_URL
-const { db, advance, migrate, current, history } =
+const { db, advance, migrate, current, history, archiveFinished } =
   await import("../dist/store.js")
 const { app } = await import("../dist/app.js")
 const { hub } = await import("../dist/hub.js")
@@ -186,6 +186,46 @@ try {
     assert.ok(events.some((e) => e.type === "summary" && e.lines.length === 3))
   }
   ws.close()
+  await worker?.close()
+  worker = undefined
+  // Complete the first game and keep a live delivery in the second.
+  for (let i = 0; i < 30 && (await current()).state.game === 1; i++)
+    await advance(true, "wicket")
+  const head = await current()
+  assert.equal(head.state.game, 2)
+  await db.query("UPDATE matches SET due='infinity'")
+  assert.equal(
+    await archiveFinished(),
+    false,
+    "Do not archive unfinished AI work",
+  )
+  await db.query(
+    "UPDATE balls SET commentary='Fixture line' WHERE commentary IS NULL AND game=1",
+  )
+  await db.query(
+    "UPDATE highlights SET lines='[]' WHERE game=1 AND lines IS NULL",
+  )
+  const before = await history(0)
+  assert.deepEqual(
+    (await Promise.all([archiveFinished(), archiveFinished()])).sort(),
+    [false, true],
+  )
+  assert.deepEqual(await history(0), before)
+  assert.deepEqual(await history(2, 7, 3), before.slice(2, 5))
+  assert.deepEqual(await history(head.seq - 3), before.slice(-3))
+  assert.deepEqual((await call(path + "/balls?since=0")).balls, before)
+  const replay = new WebSocket(
+    origin.replace("http", "ws") + "/ws?matchId=demo&since=" + (head.seq - 3),
+  )
+  const received = []
+  replay.on("message", (m) => received.push(JSON.parse(m)))
+  await once(replay, "open")
+  for (let i = 0; i < 50 && received.length < 3; i++) await delay(50)
+  replay.close()
+  assert.deepEqual(received, before.slice(-3))
+  console.log(
+    "Verified complete history, limited ranges and WebSocket replay across a compressed game.",
+  )
   console.log(
     "Passed auth, role, REST, replay, pick races, settlement, chat and Ask. Provider:",
     provider,

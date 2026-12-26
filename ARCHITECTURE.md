@@ -33,6 +33,8 @@ The two-process Redis test creates a private channel and a temporary database sc
 
 ## Storage and rules
 
+With `COMPACT_HISTORY=1`, a background job checks once a minute for a prior game with completed commentary and summaries. A transaction takes an advisory lock, verifies contiguous sequence numbers and checks that gzip decompression gives back the exact original bytes. It inserts a row in `ball_archives` and removes the corresponding uncompressed rows in the same transaction. A failed transaction keeps the old rows. The reader uses one SQL snapshot for both sources, decompresses matching archives and applies the requested sequence range. This saves disk at the cost of extra work during long replays. Disabling the job preserves access to existing archives.
+
 | Record | Identity and purpose |
 | --- | --- |
 | matches | ID, last seq, due time and current score including rosters, target, strike and the open over |
