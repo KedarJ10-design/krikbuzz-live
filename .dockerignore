@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!package*.json
+!tsconfig.json
+!src/
+!src/**
+!web/
+!web/**
+web/dist/
+web/node_modules/
