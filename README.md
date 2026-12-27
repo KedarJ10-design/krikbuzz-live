@@ -23,7 +23,7 @@ Only copy the example on a fresh checkout. In `.env`, set a new local `POSTGRES_
 The app creates its tables and the demo stream on startup. To enable AI, use one of the following options before launching.
 
 1. **Local Qwen.** Run `node scripts/model.mjs` to download and verify the 491 MB [Qwen2.5 0.5B Instruct model](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF). Install [llama.cpp](https://github.com/ggml-org/llama.cpp) and run the command below in a separate terminal. Set `LLM_URL=http://127.0.0.1:18765/v1` in `.env`.
-2. **Gemini.** Set `GEMINI_API_KEY` and a model accessible to your account in `GEMINI_MODEL`. A nonempty Gemini key takes priority. Check quota before running continuously. The server reuses an approved commentary line when the batter, bowler, bat runs, wicket and extras are identical. Other deliveries, retries, questions, moderation and summaries use additional requests.
+2. **Gemini.** Set `GEMINI_API_KEY` and a model accessible to your account in `GEMINI_MODEL`. A nonempty Gemini key takes priority. Check quota before running continuously. Gemini selects wording for each distinct delivery outcome and orders highlights for comparable innings finishes. The server reuses these choices in memory, inserting current names and verified facts each time. New outcomes, restarts, retries, supported questions and chat moderation consume quota.
 
 For managed PostgreSQL, keep `DATABASE_URL` in the hosting dashboard. When the provider uses its own certificate authority, put its public PEM certificate in `DATABASE_CA`. The app accepts the PEM on one line or multiple lines and verifies the server identity.
 
@@ -106,6 +106,7 @@ The separate two-server Redis run on 26 December delivered all 60 balls to all 5
 | 26 Dec 2026 | OpenAI Codex | Improved abuse checks, accessibility and offline behavior. Added test logins, simulated browser permission tests, two-server checks and HTTPS deployment instructions. |
 | 27 Dec 2026 | OpenAI Codex | Checked free hosting limits, added optional compressed game history, reduced startup memory for single-server deployments and tested replay across storage formats. |
 | 27 Dec 2026 | OpenAI Codex | Prepared managed PostgreSQL TLS validation, reduced idle database traffic and cached identical Gemini commentary requests. |
+| 27 Dec 2026 | OpenAI Codex | Reduced repeated Gemini requests by caching wording and recap order. Added a mock provider test for player and score changes. |
 | 26 Dec 2026 | Qwen2.5 via llama.cpp | Runtime commentary, structured moderation, fact-constrained answers and highlight ordering. Normal chat initially triggered false positives. The prompt was revised and samples retested. |
 
 Do not commit `.env`, model files, local database files, test credentials or live tokens.

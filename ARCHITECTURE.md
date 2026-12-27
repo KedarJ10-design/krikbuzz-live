@@ -64,6 +64,8 @@ For two instances, Redis Pub/Sub passes committed events to the other hub. A per
 
 ## AI boundaries
 
+Gemini receives role placeholders for the batter and bowler. The cache key includes bat runs, total runs, wicket, extra type and extras. After a validated model choice, the server fills the placeholders from each saved ball. A second cache reuses the order of the three highlights for similar finishes. Its categories distinguish a target set, a successful chase, a tie and a defended total. Only the order is shared. Every score and result comes from the current innings. Both caches start empty after a restart. This saves free-tier requests at the cost of repeated phrasing.
+
 Each unsatisfied commentary row doubles as a persistent job. A worker leases it for 30 seconds using a locking query with SKIP LOCKED. It gives the model only that delivery and a set of safe phrasings. The model returns a constrained JSON choice. Reject invalid choices, retry later and show the factual line immediately. A separate job orders three verified innings highlights.
 
 Ask recognizes supported questions and computes an answer from one saved score and the corresponding delivery. A top scorer uses batter runs across the current game, with tied names included. A question explicitly about this innings stays within it. Model choices may vary wording but cannot supply new numbers. Decline unsupported questions. No generated SQL is executed. The limited intents trade conversational breadth for verifiable answers.

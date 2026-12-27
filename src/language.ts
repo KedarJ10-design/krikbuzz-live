@@ -94,15 +94,28 @@ export function factualLine(b: Ball) {
   return b.batter + " scores " + b.runs + (b.runs === 1 ? " run." : " runs.")
 }
 
-// The demo repeats the same players and outcomes. Reuse a verified Gemini
-// answer only when every fact sent to the commentary model is identical.
+// Only cache wording with placeholders. Names come from the current ball.
 const commentaryCache = new Map<string, string>()
 export async function comment(b: Ball) {
-  const { batter: p, bowler: q, batRuns: r, wicket, extraType, extras } = b
-  const facts = { batter: p, bowler: q, batRuns: r, wicket, extraType, extras }
+  const { batRuns: r, wicket, extraType, extras } = b
+  const p = key ? "{batter}" : b.batter
+  const q = key ? "{bowler}" : b.bowler
+  const render = (template: string) =>
+    template
+      .replaceAll("{batter}", () => b.batter)
+      .replaceAll("{bowler}", () => b.bowler)
+  const facts = {
+    batter: p,
+    bowler: q,
+    batRuns: r,
+    wicket,
+    extraType,
+    extras,
+    runs: b.runs,
+  }
   const cacheKey = JSON.stringify(facts)
   const cached = commentaryCache.get(cacheKey)
-  if (cached) return cached
+  if (cached) return render(cached)
   const phrases = wicket
     ? ["Bowled!", "Wicket!", "Big breakthrough!"]
     : extraType
@@ -128,7 +141,7 @@ export async function comment(b: Ball) {
     "Write a one-line cricket commentary using an opening and a finish, only from these facts.",
     facts,
     phrases.flatMap((a) => [
-      a + " " + factualLine(b),
+      a + " " + factualLine({ ...b, batter: p, bowler: q }),
       a +
         " " +
         (wicket
@@ -142,7 +155,7 @@ export async function comment(b: Ball) {
   )
   if (key && pick && commentaryCache.size < 1500)
     commentaryCache.set(cacheKey, pick)
-  return pick
+  return pick ? render(pick) : null
 }
 // Reject high-confidence attacks before paying for inference. Preserve spaces
 // around words, and separately catch punctuation inserted inside slurs.
@@ -323,6 +336,7 @@ export async function answer(
     ).catch(() => null)) ?? line
   )
 }
+const recapOrder = new Map<string, string>()
 export async function summary(s: Score) {
   const facts = [
     s.team +
@@ -336,10 +350,27 @@ export async function summary(s: Score) {
     best(s) ? "Top scorer: " + best(s) + "." : s.extras + " extras.",
     s.result,
   ]
-  const order = await choose(
-    "Order these three cricket highlights for a match recap. Use each fact once.",
-    facts,
-    ["012", "102", "201", "210"],
-  )
+  // Reuse only the ordering decision for comparable finishes. Scores, player
+  // names and result text are always recomputed from the current innings.
+  const finish = JSON.stringify({
+    outcome: !s.target
+      ? "target set"
+      : s.runs >= s.target
+        ? "chased"
+        : s.runs === s.target - 1
+          ? "tied"
+          : "defended",
+    allOut: s.wickets === 10,
+    lastOver: s.legalBalls > 114,
+    hasScorer: !!best(s),
+  })
+  const order =
+    recapOrder.get(finish) ??
+    (await choose(
+      "Order these three cricket highlights for a match recap. Use each fact once.",
+      facts,
+      ["012", "102", "201", "210"],
+    ))
+  if (key && order) recapOrder.set(finish, order)
   return order?.split("").map((i) => facts[Number(i)]) ?? null
 }
