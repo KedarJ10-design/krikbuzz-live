@@ -41,6 +41,12 @@ const delays = [],
   streams = []
 const timer = setTimeout(
   () => {
+    console.error({
+      ready,
+      remaining,
+      receipts: delays.length,
+      shortestStream: Math.min(...streams.map((stream) => stream.length)),
+    })
     throw Error("Timed out waiting for all fans")
   },
   (count * 4 + 40) * 1000,
@@ -58,6 +64,15 @@ for (let i = 0; i < 50; i++) {
   streams.push(stream)
   sockets.push(ws)
   let prev = start
+  ws.on("close", (code) => {
+    if (stream.length < count)
+      console.error("Early disconnect", {
+        client: i,
+        code,
+        lastSeq: prev,
+        received: stream.length,
+      })
+  })
   ws.on("open", async () => {
     if (++ready === 50) {
       from = (await api("matches")).matches[0].seq

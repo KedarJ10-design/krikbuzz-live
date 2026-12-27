@@ -114,6 +114,7 @@ The separate two-server Redis run on 26 December delivered all 60 balls to all 5
 | 27 Dec 2026 | OpenAI Codex | Prepared managed PostgreSQL TLS validation, reduced idle database traffic and cached identical Gemini commentary requests. |
 | 27 Dec 2026 | OpenAI Codex | Reduced repeated Gemini requests by caching wording and recap order. Added a mock provider test for player and score changes. |
 | 27 Dec 2026 | OpenAI Codex | Deployed to Deplexo with Aiven PostgreSQL and Gemini. Tested the public app in Chrome Incognito, checked accounts, picks, chat and replay, and added optional remote clock checks. |
+| 27 Dec 2026 | OpenAI Codex | Observed a temporarily stalled browser stream. Added a 6.5-second silence check to resume from the last ball and diagnostics for disconnections during load tests. |
 | 26 Dec 2026 | Qwen2.5 via llama.cpp | Runtime commentary, structured moderation, fact-constrained answers and highlight ordering. Normal chat initially triggered false positives. The prompt was revised and samples retested. |
 
 Do not commit `.env`, model files, local database files, test credentials or live tokens.

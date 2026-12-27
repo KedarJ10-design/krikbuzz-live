@@ -99,7 +99,22 @@ export function useLive() {
     let done = false,
       ws: WebSocket | undefined,
       retry = 0,
-      timer = 0
+      timer = 0,
+      silence = 0
+    // A broken path can leave the browser socket OPEN without delivering
+    // onclose. Resume from the last contiguous ball even in that case.
+    function resume(socket: WebSocket) {
+      if (done || socket !== ws) return
+      clearTimeout(silence)
+      ws = undefined
+      socket.onclose = null
+      socket.close()
+      reconnect()
+    }
+    function watch(socket: WebSocket, timeout = 6500) {
+      clearTimeout(silence)
+      silence = window.setTimeout(() => resume(socket), timeout)
+    }
     function reconnect() {
       if (done) return
       clearTimeout(timer)
@@ -132,21 +147,24 @@ export function useLive() {
             from,
         )
         ws = socket
+        watch(socket, 12000)
         socket.onopen = () => {
-          if (done) return
+          if (done || ws !== socket) return
+          watch(socket)
           retry = 0
           if (last.current >= snap.match.seq) setStatus("Live")
         }
-        socket.onclose = reconnect
+        socket.onclose = () => resume(socket)
         socket.onmessage = (e) => {
           if (done || ws !== socket) return
           const event = JSON.parse(e.data)
           if (event.type === "ball") {
             if (event.seq <= last.current) return
             if (event.seq !== last.current + 1) {
-              socket.close()
+              resume(socket)
               return
             }
+            watch(socket)
             last.current = event.seq
             if (event.seq < snap.match.seq) return
             setStatus("Live")
@@ -221,7 +239,7 @@ export function useLive() {
     }
     const offline = () => {
       setStatus("Offline")
-      ws?.close()
+      if (ws) resume(ws)
     }
     window.addEventListener("online", online)
     window.addEventListener("offline", offline)
@@ -229,6 +247,7 @@ export function useLive() {
     return () => {
       done = true
       clearTimeout(timer)
+      clearTimeout(silence)
       window.removeEventListener("online", online)
       window.removeEventListener("offline", offline)
       ws?.close()
