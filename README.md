@@ -1,5 +1,9 @@
 # Krikbuzz Live
 
+[Open the live match](https://krikbuzz-live.de.deplexo.com/) · [Check service health](https://krikbuzz-live.de.deplexo.com/api/health)
+
+The public demo runs one Node.js container on Deplexo with Aiven PostgreSQL and Gemini. You can watch and ask questions without signing in. Create a fan account to predict and chat.
+
 Follow a simulated India vs Australia T20 match, make a prediction before the next over, chat with fans and ask questions about the score. The game loops under `demo`. The players and events are fictional.
 
 The web app, API and WebSocket share one origin. See [architecture and data model](ARCHITECTURE.md), [deployment steps](docs/deployment.md) and [the first server lesson](docs/day-1.md).
@@ -55,10 +59,10 @@ For a local admin test, create a second fan you control, then run `node --env-fi
 | Area | Implementation and checks |
 | --- | --- |
 | Scoring | Two innings, wickets, extras, free hits, chase, run rate, new match. Test fixtures cover boundaries and resets. |
-| Realtime | Plain WebSocket, ordered catch-up, periodic reconciliation. Tested locally with 50 clients. |
+| Realtime | Plain WebSocket, ordered catch-up, periodic reconciliation. Tested with 50 clients locally and on the public demo. |
 | Accounts and predictions | Argon2id, expiring bearer sessions, server roles, one pick per over, live standings. Tested in an isolated schema. |
 | Fan chat | Five attempts per rolling ten seconds per account. Rules plus model moderation before persistence and broadcast. Model verdicts can be wrong. |
-| AI | Local Qwen tested for constrained commentary, answers, moderation and three innings highlights. Gemini adapter included but not tested with a live key. |
+| AI | Tested Qwen locally for commentary, answers, moderation and three innings highlights. Verified live Gemini commentary, match questions and moderated chat on Deplexo. |
 | Mobile and offline | Responsive interface, cached public scorecard, keyboard controls, install manifest and offline reload test. Voice Ask and Web Push depend on browser support and permission. Real device delivery unverified. |
 | Scaling | Two local Node processes with PostgreSQL and Redis Pub/Sub. Optional HTTPS and Nginx configurations supplied. See deployment notes for host checks. |
 
@@ -93,7 +97,9 @@ For protected requests send `Authorization: Bearer <token>`. JSON request keys a
 - `npm.cmd run test:deployment` checks one origin in `BASE_URL` or localhost. It exercises health, the app shell, live and recorded balls, fresh commentary, the leaderboard and supported and unsupported questions.
 - `npm.cmd run test:load` requires a running app. By default it checks 50 sockets over 60 new balls, compares ordered streams to HTTP history, then replays through a new live delivery. Set `BASE_URL` to a test origin or two comma-separated origins for split traffic. Synchronize clocks before remote measurements.
 
-One local run on 26 December 2026 recorded 3,000 receipts, 9 ms p95, 41 ms maximum and a maximum delivery gap of 2,513 ms. The clock starts at delivery creation and stops at WebSocket receipt. These are development measurements. No public deployment or public latency result is claimed.
+The public demo on 27 December 2026 delivered all 60 balls to 50 clients in order, matched HTTP history and replayed through the next live delivery. The largest ball interval was 2,514 ms. Clock skew invalidated the first latency measurement. For a single remote instance, set `CHECK_CLOCK=1` with `BASE_URL` to measure the server clock offset before and after the test. The script reports the raw differences and uses the largest plausible offset for its one-second check, assuming stable clocks. It never changes the system clock.
+
+One local run on 26 December 2026 recorded 3,000 receipts, 9 ms p95, 41 ms maximum and a maximum delivery gap of 2,513 ms. The clock starts at delivery creation and stops at WebSocket receipt. These are development measurements.
 
 The separate two-server Redis run on 26 December delivered all 60 balls to all 50 clients in order. The 3,000 receipts took at most 9.66 ms each, with a 6.03 ms p95 and a maximum ball gap of 2,508 ms. Reconnect replay continued into the next live delivery. The test used a shared machine timer and disabled model work on the two test servers. A separate PostgreSQL and Qwen contract test checked commentary on every delivery of a short innings and three distinct highlights.
 
@@ -107,6 +113,7 @@ The separate two-server Redis run on 26 December delivered all 60 balls to all 5
 | 27 Dec 2026 | OpenAI Codex | Checked free hosting limits, added optional compressed game history, reduced startup memory for single-server deployments and tested replay across storage formats. |
 | 27 Dec 2026 | OpenAI Codex | Prepared managed PostgreSQL TLS validation, reduced idle database traffic and cached identical Gemini commentary requests. |
 | 27 Dec 2026 | OpenAI Codex | Reduced repeated Gemini requests by caching wording and recap order. Added a mock provider test for player and score changes. |
+| 27 Dec 2026 | OpenAI Codex | Deployed to Deplexo with Aiven PostgreSQL and Gemini. Tested the public app in Chrome Incognito, checked accounts, picks, chat and replay, and added optional remote clock checks. |
 | 26 Dec 2026 | Qwen2.5 via llama.cpp | Runtime commentary, structured moderation, fact-constrained answers and highlight ordering. Normal chat initially triggered false positives. The prompt was revised and samples retested. |
 
 Do not commit `.env`, model files, local database files, test credentials or live tokens.

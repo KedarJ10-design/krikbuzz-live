@@ -19,5 +19,7 @@ app.use("/api", (_req, res, next) => {
 })
 
 app.get("/api/health", (_request, response) => {
+  // Uses the same clock as ball.timestamp. The health JSON stays unchanged.
+  response.setHeader("X-Server-Time-Ms", String(Date.now()))
   response.json({ status: "ok" })
 })

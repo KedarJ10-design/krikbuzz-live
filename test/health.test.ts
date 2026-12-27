@@ -10,7 +10,10 @@ test("GET /api/health returns the exact JSON required by the assignment", async 
 
   const address = server.address()
   assert.ok(address && typeof address !== "string")
+  const start = Date.now()
   const response = await fetch(`http://127.0.0.1:${address.port}/api/health`)
+  const reported = Number(response.headers.get("x-server-time-ms"))
+  assert.ok(reported >= start && reported <= Date.now())
 
   assert.equal(response.status, 200)
   assert.match(response.headers.get("content-type") ?? "", /^application\/json/)

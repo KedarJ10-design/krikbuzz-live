@@ -2,6 +2,32 @@ import WebSocket from "ws"
 import assert from "node:assert/strict"
 const urls = (process.env.BASE_URL || "http://127.0.0.1:3000").split(",")
 const count = Number(process.env.BALLS || 60)
+const calibrate = process.env.CHECK_CLOCK === "1"
+// The server read its clock between sending the request and receiving the
+// response. Intersect these bounds without assuming equal transit times.
+async function clockRange() {
+  if (!calibrate) return { low: 0, high: 0 }
+  assert.equal(urls.length, 1, "Measure a single host at a time")
+  assert.notEqual(process.env.TEST_LOCAL_TIMING, "1")
+  let low = -Infinity,
+    high = Infinity
+  for (let i = 0; i < 5; i++) {
+    const start = Date.now()
+    const response = await fetch(urls[0] + "/api/health", {
+      signal: AbortSignal.timeout(8000),
+      redirect: "error",
+    })
+    const end = Date.now()
+    const remote = Number(response.headers.get("x-server-time-ms"))
+    assert.ok(response.ok && remote > 0, "Missing server clock")
+    await response.text()
+    low = Math.max(low, remote - end - 1)
+    high = Math.min(high, remote - start + 1)
+  }
+  assert.ok(low <= high, "Inconsistent server clock samples")
+  return { low, high }
+}
+const before = await clockRange()
 const api = async (path) => (await fetch(urls[0] + "/api/" + path)).json()
 const start = (await api("matches")).matches[0].seq
 const sockets = []
@@ -81,6 +107,19 @@ await new Promise((resolve) => {
 })
 clearTimeout(timer)
 delays.sort((a, b) => a - b)
+const after = await clockRange()
+const upperOffset = Math.max(before.high, after.high)
+if (calibrate) {
+  console.log({
+    clockOffsetBoundsMs: { before, after },
+    conservativeMaxMs: delays.at(-1) + upperOffset,
+    rawMeasurementsBelow: true,
+  })
+  assert.ok(
+    Math.max(before.low, after.low) <= Math.min(before.high, after.high),
+    "Host and client clocks shifted during measurement",
+  )
+}
 console.log({
   received: delays.length,
   clients: streams.length,
@@ -93,7 +132,7 @@ console.log({
 })
 assert.equal(delays.length, 50 * count)
 assert.ok(
-  delays[0] >= 0 && delays.at(-1) < 1000,
+  delays[0] + upperOffset >= 0 && delays.at(-1) + upperOffset < 1000,
   "Inspect timing and clock synchronization",
 )
 assert.ok(Math.max(...gaps) <= 3000)

@@ -2,13 +2,13 @@
 
 Repository | [KedarJ10-design/krikbuzz-live](https://github.com/KedarJ10-design/krikbuzz-live)
 
-Live link | Pending public deployment. Use the verified HTTPS address after completing the [deployment checks](deployment.md).
+Live link | [https://krikbuzz-live.de.deplexo.com/](https://krikbuzz-live.de.deplexo.com/)
 
 ## Three-line draft
 
 ```text
 Krikbuzz Live simulates a T20 match with live scores, predictions, chat and AI answers based on recorded play.
-React displays the match, Node.js streams each ball, PostgreSQL stores the history and Redis shares updates between servers.
+React displays the match, Node.js streams each ball over WebSockets, PostgreSQL stores the history and Gemini powers the AI features.
 Next I would test larger crowds on mobile networks and reduce how much data each fan downloads.
 ```
 
