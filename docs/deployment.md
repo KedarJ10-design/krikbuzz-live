@@ -1,8 +1,29 @@
 # Deployment runbook
 
-No public service has been provisioned. A public repository URL serves source code. The match needs a separate running HTTP server, WebSocket upgrades, persistent PostgreSQL and an AI provider.
+The match needs a running HTTP server, WebSocket upgrades, persistent PostgreSQL and an AI provider. The [submission notes](submission.md) track the public link.
 
-## Recommended setup for this demo
+## Deplexo, Aiven and Gemini
+
+Use the existing accounts and the dedicated project for this demo. Keep all credentials in the providers' dashboards. Never put them in the Git URL, a screenshot or an issue.
+
+1. Open the [Aiven console](https://console.aiven.io/) and verify the PostgreSQL service is running. Locate its service URI and CA certificate.
+2. Open [Google AI Studio](https://aistudio.google.com/api-keys) and verify that the Krikbuzz Live key belongs to the free project. Check model availability and remaining quota. Leave billing disabled.
+3. In [Deplexo](https://dashboard.deplexo.com/), select the existing project or deploy the public repository from `main` as a web service. Use the repository root and the included Dockerfile. The image starts the web app, API, WebSocket hub and simulator together. One instance needs no Redis.
+4. Configure the following runtime settings and check the source revision before deploying.
+
+| Name | Value |
+| --- | --- |
+| `PORT` | `3000` |
+| `COMPACT_HISTORY` | `1` to compress completed games after AI processing |
+| `TRUST_PROXY_HOPS` | `1` for a single trusted proxy. Recheck the proxy chain after any routing changes. |
+| `DATABASE_URL` | Private Aiven PostgreSQL service URI including the password |
+| `DATABASE_CA` | Public CA certificate for that same Aiven project, in PEM format |
+| `GEMINI_API_KEY` | Dedicated server key from AI Studio |
+| `VAPID_SUBJECT` | A monitored contact URI for push notifications |
+
+5. Watch the build and runtime logs. Verify the public HTTPS origin with the commands in step 5 below. Check fan sign-in, picks and moderation separately. Keep the database and key active through 31 January 2027. Check storage, app memory, AI quota and the advancing match sequence regularly. AI outages delay compression and can increase disk use.
+
+## Alternative self-hosted setup
 
 Use one always-on Linux server, a domain you control and the included Docker Compose files. This runs PostgreSQL, Redis, two copies of the app and a local AI model together. Caddy accepts public HTTPS and WebSocket connections and forwards them directly to the two app containers. The separate Nginx port remains available on loopback for diagnostics. The server is a single point of failure.
 
